@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CORRUPTION_CUBE // root@kali</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap');
+
+*{margin:0;padding:0;box-sizing:border-box;}
+
+:root{
+  --cyan:  #00fff5;
+  --purple:#b000ff;
+  --green: #00ff41;
+  --red:   #ff003c;
+  --dark:  #0a0010;
+}
+
+body{
+  background: var(--dark);
+  color: var(--cyan);
+  font-family: 'Share Tech Mono', monospace;
+  min-height: 100vh;
+  overflow: hidden;
+  cursor: none;
+}
+
+/* ── CUSTOM CURSOR ── */
+#cursor{
+  position:fixed;width:18px;height:18px;
+  border:1px solid var(--cyan);
+  box-shadow:0 0 6px var(--cyan);
+  pointer-events:none;z-index:9999;
+  transform:translate(-50%,-50%);
+  transition:transform .05s;
+}
+#cursor::after{
+  content:'';position:absolute;top:50%;left:50%;
+  width:4px;height:4px;background:var(--cyan);
+  transform:translate(-50%,-50%);
+}
+
+/* ── MATRIX RAIN ── */
+#matrix-canvas{
+  position:fixed;inset:0;z-index:0;opacity:0.18;
+  pointer-events:none;
+}
+
+/* ── SCANLINES ── */
+body::after{
+  content:'';position:fixed;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.08) 2px,rgba(0,0,0,0.08) 4px);
+  pointer-events:none;z-index:9990;
+}
+
+/* ── LAYOUT ── */
+#layout{
+  position:relative;z-index:10;
+  display:grid;
+  grid-template-columns:1fr 340px;
+  grid-template-rows:auto 1fr auto;
+  height:100vh;
+  gap:0;
+}
+
+/* ── MOBILE ── */
+@media(max-width:900px){
+  #layout{
+    grid-template-columns:1fr;
+    grid-template-rows:auto 1fr auto;
+  }
+  #terminal-panel{
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:800;
+    width:100%;
+    height:100%;
+    border-right:none;
+  }
+  #terminal-panel.mobile-open{
+    display:flex;
+  }
+  #cube-panel{
+    padding:10px 8px;gap:10px;
+  }
+  #scene{
+    width:220px!important;height:220px!important;
+  }
+  #cube{
+    width:220px!important;height:220px!important;
+  }
+  .face{
+    width:220px!important;height:220px!important;
+  }
+  .front {transform:translateZ(110px)!important;}
+  .back  {transform:translateZ(-110px) rotateY(180deg)!important;}
+  .left  {transform:translateX(-110px) rotateY(-90deg)!important;}
+  .right {transform:translateX(110px)  rotateY(90deg)!important;}
+  .top   {transform:translateY(-110px) rotateX(90deg)!important;}
+  .bottom{transform:translateY(110px)  rotateX(-90deg)!important;}
+  #mobile-term-btn{
+    display:flex!important;
+  }
+}
+#mobile-term-btn{
+  display:none;
+  position:fixed;
+  bottom:16px;
+  right:16px;
+  z-index:790;
+  background:#000;
+  border:1px solid var(--purple);
+  box-shadow:0 0 14px rgba(176,0,255,0.5);
+  padding:8px 14px;
+  gap:6px;
+  align-items:center;
+  cursor:pointer;
+  font-family:'Share Tech Mono',monospace;
+  font-size:12px;
+  color:var(--purple);
+  letter-spacing:1px;
+}
+.mb-dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
+
+
+/* ── TOPBAR ── */
+#topbar{
+  grid-column:1/-1;
+  background:rgba(176,0,255,0.12);
+  border-bottom:1px solid var(--purple);
+  padding:6px 16px;
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:12px;
+}
+#topbar .tb-left{color:var(--purple);letter-spacing:2px;}
+#topbar .tb-right{color:var(--cyan);opacity:0.7;font-size:11px;}
+#topbar .tb-title{
+  font-family:'VT323',monospace;font-size:20px;
+  color:var(--cyan);letter-spacing:4px;
+  text-shadow:0 0 10px var(--cyan);
+  animation:titleGlitch 6s infinite;
+}
+@keyframes titleGlitch{
+  0%,88%,100%{transform:none;color:var(--cyan);}
+  89%{transform:translateX(-4px) skewX(-2deg);color:var(--purple);text-shadow:3px 0 var(--red),-3px 0 var(--cyan);}
+  90%{transform:translateX(4px);color:var(--red);}
+  91%{transform:none;color:var(--cyan);}
+}
+
+/* ── LEFT: TERMINAL ── */
+#terminal-panel{
+  background:rgba(0,0,0,0.7);
+  border-right:1px solid rgba(176,0,255,0.3);
+  display:flex;flex-direction:column;
+  overflow:hidden;
+}
+#term-titlebar{
+  background:rgba(176,0,255,0.2);
+  border-bottom:1px solid rgba(176,0,255,0.3);
+  padding:4px 12px;font-size:11px;
+  color:var(--purple);letter-spacing:1px;
+  display:flex;align-items:center;gap:8px;
+}
+.term-dot{width:10px;height:10px;border-radius:50%;display:inline-block;}
+.td-r{background:#ff5f57;} .td-y{background:#febc2e;} .td-g{background:#28c840;}
+
+#term-body{
+  flex:1;overflow-y:auto;
+  padding:10px 14px;
+  font-size:13px;line-height:1.7;
+  scrollbar-width:thin;
+  scrollbar-color:var(--purple) transparent;
+}
+#term-body::-webkit-scrollbar{width:4px;}
+#term-body::-webkit-scrollbar-thumb{background:var(--purple);}
+
+.term-line{display:block;word-break:break-all;}
+.term-prompt{color:var(--purple);}
+.term-cmd{color:var(--cyan);}
+.term-out{color:#aaa;}
+.term-err{color:var(--red);}
+.term-warn{color:#ffaa00;}
+.term-ok{color:var(--green);}
+.term-cursor{
+  display:inline-block;width:8px;height:14px;
+  background:var(--cyan);vertical-align:middle;
+  animation:blink .8s step-end infinite;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+/* ── RIGHT: CUBE PANEL ── */
+#cube-panel{
+  display:flex;flex-direction:column;
+  align-items:center;
+  padding:16px 12px;
+  gap:14px;
+  background:rgba(0,0,8,0.8);
+}
+
+#scene{
+  perspective:500px;
+  width:180px;height:180px;
+  flex-shrink:0;
+}
+#cube{
+  width:180px;height:180px;
+  position:relative;
+  transform-style:preserve-3d;
+  animation:rotateCube 8s linear infinite;
+  cursor:pointer;
+}
+@keyframes rotateCube{
+  0%  {transform:rotateX(20deg) rotateY(0deg);}
+  100%{transform:rotateX(20deg) rotateY(360deg);}
+}
+.face{
+  position:absolute;width:180px;height:180px;
+  border:1px solid var(--purple);
+  background:rgba(176,0,255,0.04);
+  display:flex;align-items:center;justify-content:center;
+  font-family:'VT323',monospace;font-size:15px;
+  color:rgba(176,0,255,0.6);
+  text-align:center;padding:8px;
+  backface-visibility:visible;
+  box-shadow:inset 0 0 20px rgba(176,0,255,0.06),0 0 6px rgba(176,0,255,0.1);
+  line-height:1.3;overflow:hidden;
+}
+.face::before{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(45deg,transparent,transparent 10px,rgba(176,0,255,0.015) 10px,rgba(176,0,255,0.015) 11px);
+}
+.front {transform:translateZ(90px);}
+.back  {transform:translateZ(-90px) rotateY(180deg);}
+.left  {transform:translateX(-90px) rotateY(-90deg);}
+.right {transform:translateX(90px)  rotateY(90deg);}
+.top   {transform:translateY(-90px) rotateX(90deg);}
+.bottom{transform:translateY(90px)  rotateX(-90deg);}
+.face.corrupt{
+  border-color:var(--red)!important;
+  color:var(--red)!important;
+  box-shadow:inset 0 0 30px rgba(255,0,0,0.15),0 0 15px rgba(255,0,60,0.3)!important;
+}
+
+/* stats under cube */
+#cube-stats{width:100%;font-size:11px;color:rgba(0,255,245,0.5);}
+.stat-row{display:flex;justify-content:space-between;margin-bottom:4px;align-items:center;}
+.stat-label{color:var(--purple);font-size:10px;letter-spacing:1px;}
+.stat-bar{width:100px;height:4px;background:#111;overflow:hidden;border:1px solid rgba(176,0,255,0.2);}
+.stat-fill{height:100%;background:linear-gradient(90deg,var(--purple),var(--cyan));transition:width .8s;}
+.stat-val{font-size:10px;color:var(--cyan);}
+
+/* msg box */
+#msg-box{
+  width:100%;
+  border:1px solid rgba(176,0,255,0.3);
+  background:rgba(0,0,0,0.5);
+  padding:8px 10px;
+  min-height:80px;
+}
+#msg-box-title{font-size:10px;color:var(--purple);letter-spacing:2px;margin-bottom:6px;border-bottom:1px solid rgba(176,0,255,0.2);padding-bottom:4px;}
+#msg-text{font-family:'VT323',monospace;font-size:18px;color:var(--cyan);line-height:1.5;white-space:pre-wrap;text-shadow:0 0 5px var(--cyan);}
+
+#click-hint{font-size:11px;color:rgba(176,0,255,0.5);letter-spacing:3px;animation:blink 1.4s step-end infinite;}
+
+/* ── BOTTOM STATUS BAR ── */
+#statusbar{
+  grid-column:1/-1;
+  background:rgba(176,0,255,0.08);
+  border-top:1px solid rgba(176,0,255,0.3);
+  padding:4px 16px;
+  display:flex;align-items:center;gap:24px;
+  font-size:11px;color:rgba(0,255,245,0.5);
+}
+#statusbar .sb-item{display:flex;align-items:center;gap:6px;}
+#sb-integrity{color:var(--cyan);}
+#integrity-bar{width:80px;height:4px;background:#111;overflow:hidden;}
+#integrity-fill{height:100%;width:73%;background:linear-gradient(90deg,var(--green),#ff0,var(--red));background-size:200%;animation:intAnim 2s linear infinite;}
+@keyframes intAnim{0%{background-position:0%}100%{background-position:200%}}
+#click-count-display{color:var(--purple);}
+
+/* ── GLITCH OVERLAY ── */
+#glitch-overlay{position:fixed;inset:0;pointer-events:none;z-index:500;opacity:0;}
+
+/* ── FLASH TEXT ── */
+#corruption-flash{
+  position:fixed;inset:0;
+  display:flex;align-items:center;justify-content:center;
+  font-family:'VT323',monospace;
+  font-size:clamp(30px,8vw,70px);
+  color:var(--red);
+  text-shadow:4px 0 var(--cyan),-4px 0 var(--purple);
+  letter-spacing:6px;text-align:center;
+  pointer-events:none;z-index:600;opacity:0;padding:20px;
+}
+
+/* ── POPUP ── */
+#laptop-popup{
+  position:fixed;top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  background:#08000f;
+  border:1px solid var(--red);
+  box-shadow:0 0 0 1px rgba(255,0,60,0.3),0 0 30px rgba(255,0,60,0.4),0 0 60px rgba(255,0,60,0.1);
+  z-index:700;display:none;flex-direction:column;
+  width:min(280px,90vw);overflow:hidden;
+  animation:popupLag 3s ease-in-out infinite;
+}
+@keyframes popupLag{
+  0%,100%{transform:translate(-50%,-50%);filter:none;}
+  15%{transform:translate(-52%,-50%) skewX(-1deg);filter:hue-rotate(20deg);}
+  16%{transform:translate(-48%,-50%) skewX(1deg);filter:none;}
+  60%{transform:translate(-50%,-50%) scaleX(1.01);}
+  61%{transform:translate(-50%,-50%) scaleX(0.99);}
+  62%{transform:translate(-50%,-50%);}
+}
+#popup-titlebar{
+  background:var(--red);padding:5px 10px;
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;color:#000;letter-spacing:1px;
+  animation:titleFlicker 2.5s steps(1) infinite;
+}
+@keyframes titleFlicker{0%,88%,100%{opacity:1}89%{opacity:0.3}90%{opacity:1}91%{opacity:0.5}92%{opacity:1}}
+#lag-bar{width:100%;height:3px;background:#1a0000;overflow:hidden;}
+#lag-fill{height:100%;background:var(--red);box-shadow:0 0 8px var(--red);animation:lagAnim 1.2s ease-in-out infinite alternate;}
+@keyframes lagAnim{0%{width:10%;opacity:1}50%{width:85%;opacity:1}100%{width:25%;opacity:0.6}}
+#popup-body{padding:18px;display:flex;flex-direction:column;align-items:center;gap:12px;}
+.popup-icon{font-size:40px;animation:iconGlitch 2s steps(1) infinite;}
+@keyframes iconGlitch{0%,85%,100%{transform:none;filter:none}86%{transform:translateX(-4px);filter:hue-rotate(90deg)}87%{transform:translateX(4px)}88%{transform:none;filter:none}}
+.lp-title{
+  font-family:'VT323',monospace;font-size:18px;
+  color:#ff4466;text-align:center;line-height:1.5;
+  text-shadow:0 0 8px var(--red);
+  animation:textGlitch 4s steps(1) infinite;
+}
+@keyframes textGlitch{
+  0%,92%,100%{clip-path:none;transform:none;}
+  93%{clip-path:inset(30% 0 40% 0);transform:translateX(-3px);}
+  94%{clip-path:inset(60% 0 10% 0);transform:translateX(3px);}
+  95%{clip-path:none;transform:none;}
+}
+.lp-btns{display:flex;gap:10px;}
+.lp-btns button{
+  font-family:'VT323',monospace;font-size:20px;
+  padding:4px 20px;border:1px solid;background:#000;
+  cursor:pointer;letter-spacing:2px;transition:all .1s;
+}
+#btn-yes{color:var(--red);border-color:var(--red);}
+#btn-yes:hover{background:var(--red);color:#000;}
+#btn-no{color:var(--green);border-color:var(--green);}
+#btn-no:hover{background:var(--green);color:#000;}
+
+/* btn blackout */
+#btn-blackout{
+  position:fixed;inset:0;background:#000;z-index:750;
+  opacity:0;pointer-events:none;transition:opacity .08s;
+}
+
+/* ── FINALE SÌ: BSOD ── */
+#bsod-popup{
+  position:fixed;inset:0;z-index:900;
+  background:#0037da;
+  display:none;flex-direction:column;
+  align-items:flex-start;justify-content:center;
+  padding:clamp(30px,8vw,80px);
+  font-family:'Share Tech Mono',monospace;
+  animation:bsodAppear .1s steps(1);
+}
+@keyframes bsodAppear{from{opacity:0}to{opacity:1}}
+#bsod-popup::before{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,80,0.08) 3px,rgba(0,0,80,0.08) 4px);
+  pointer-events:none;
+}
+#bsod-emoji{font-size:clamp(50px,10vw,90px);margin-bottom:20px;display:block;}
+#bsod-title{
+  font-size:clamp(22px,5vw,42px);color:#fff;
+  font-weight:bold;margin-bottom:24px;line-height:1.2;
+  font-family:'Share Tech Mono',monospace;
+}
+#bsod-body{
+  font-size:clamp(12px,2vw,16px);color:rgba(255,255,255,0.9);
+  line-height:1.9;max-width:640px;margin-bottom:32px;
+}
+#bsod-code{
+  font-size:clamp(11px,1.8vw,14px);color:rgba(255,255,255,0.6);
+  line-height:1.7;margin-bottom:32px;
+}
+#bsod-progress{
+  width:min(300px,80vw);height:4px;
+  background:rgba(255,255,255,0.2);overflow:hidden;margin-bottom:8px;
+}
+#bsod-bar{height:100%;width:0%;background:#fff;transition:width .4s linear;}
+#bsod-pct{font-size:13px;color:rgba(255,255,255,0.7);margin-bottom:28px;}
+#bsod-restart{
+  font-family:'Share Tech Mono',monospace;
+  font-size:16px;color:#0037da;background:#fff;
+  border:none;padding:10px 28px;cursor:pointer;
+  display:none;letter-spacing:2px;
+  box-shadow:0 0 0 2px rgba(255,255,255,0.3);
+}
+#bsod-restart:hover{background:#cce;color:#0037da;}
+
+/* ── FINALE NO: ENTITÀ ── */
+#entity-popup{
+  position:fixed;inset:0;z-index:900;
+  background:#000;
+  display:none;flex-direction:column;
+  align-items:center;justify-content:center;
+  padding:30px;gap:0;
+  animation:entityAppear .5s ease;
+}
+@keyframes entityAppear{from{opacity:0;filter:blur(10px)}to{opacity:1;filter:none}}
+#entity-popup::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse at center,rgba(176,0,255,0.15) 0%,transparent 70%);
+  animation:entityPulse 3s ease-in-out infinite;pointer-events:none;
+}
+@keyframes entityPulse{0%,100%{opacity:0.5;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}
+#entity-eye{
+  font-size:clamp(60px,14vw,110px);
+  margin-bottom:32px;
+  animation:eyeAnim 4s ease-in-out infinite;
+  position:relative;z-index:1;
+  filter:drop-shadow(0 0 20px #b000ff);
+}
+@keyframes eyeAnim{
+  0%,100%{transform:scale(1);filter:drop-shadow(0 0 20px #b000ff);}
+  25%{transform:scale(1.05) rotate(-2deg);filter:drop-shadow(0 0 40px #b000ff) hue-rotate(30deg);}
+  50%{transform:scale(0.97);filter:drop-shadow(0 0 10px #ff003c);}
+  75%{transform:scale(1.03) rotate(2deg);filter:drop-shadow(0 0 30px #b000ff);}
+}
+#entity-msg{
+  font-family:'VT323',monospace;
+  font-size:clamp(20px,4.5vw,38px);
+  text-align:center;line-height:1.8;
+  max-width:580px;position:relative;z-index:1;
+  opacity:0;
+}
+#entity-msg p{margin:6px 0;}
+#entity-close{
+  font-family:'VT323',monospace;font-size:20px;
+  color:#000;background:var(--purple);border:none;
+  padding:8px 28px;cursor:pointer;letter-spacing:3px;
+  display:none;margin-top:28px;position:relative;z-index:1;
+  box-shadow:0 0 20px var(--purple);
+  animation:closePulse 2s ease-in-out infinite;
+}
+@keyframes closePulse{0%,100%{box-shadow:0 0 20px var(--purple)}50%{box-shadow:0 0 50px var(--purple)}}
+#entity-close:hover{background:#fff;color:#000;}
+</style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<canvas id="matrix-canvas"></canvas>
+<div id="glitch-overlay"></div>
+<div id="corruption-flash"></div>
+
+<!-- POPUP SISTEMA -->
+<div id="laptop-popup">
+  <div id="popup-titlebar">
+    <span>⚠ SYSTEM_ALERT.exe</span><span>▓</span>
+  </div>
+  <div id="lag-bar"><div id="lag-fill"></div></div>
+  <div id="popup-body">
+    <div class="popup-icon">⚠️</div>
+    <div class="lp-title">AVVISO DI SISTEMA<br><br>Vuoi togliere<br>la corruzione<br>dal cubo?</div>
+    <div class="lp-btns">
+      <button id="btn-yes">SÌ</button>
+      <button id="btn-no">NO</button>
+    </div>
+  </div>
+</div>
+<div id="btn-blackout"></div>
+
+<!-- FINALE SÌ: BSOD -->
+<div id="bsod-popup">
+  <span id="bsod-emoji">:(</span>
+  <div id="bsod-title">IL TUO CUBO HA RISCONTRATO<br>UN PROBLEMA.</div>
+  <div id="bsod-body">
+    Abbiamo raccolto alcune informazioni sull'errore<br>
+    e stiamo tentando di riavviare automaticamente.<br><br>
+    Codice di interruzione: <strong>CUBE_ENTITY_NOT_FOUND</strong><br>
+    Processo: <strong>corruption_cube.exe</strong> — TERMINATO<br>
+    Memoria liberata: <strong>0x00DEAD — 0x00BEEF</strong>
+  </div>
+  <div id="bsod-code">
+    Raccolta informazioni sull'errore: <span id="bsod-pct-inline">0</span>% completata<br>
+    Per ulteriori informazioni visitare: <span style="color:#fff">https://cube.local/error/404</span><br>
+    Codice stop: <span style="color:#fff">0x000000C4 (CUBE_CORRUPTION_REMOVED)</span>
+  </div>
+  <div id="bsod-progress"><div id="bsod-bar"></div></div>
+  <div id="bsod-pct">0%</div>
+  <button id="bsod-restart" onclick="location.reload()">RIAVVIA IL CUBO</button>
+</div>
+
+<!-- FINALE NO: ENTITÀ -->
+<div id="entity-popup">
+  <div id="entity-eye">👁️</div>
+  <div id="entity-msg"></div>
+  <button id="entity-close" onclick="location.reload()">[ TORNA INDIETRO ]</button>
+</div>
+
+<!-- MOBILE TERMINAL BUTTON -->
+<div id="mobile-term-btn">
+  <span class="mb-dot" style="background:#ff5f57"></span>
+  <span class="mb-dot" style="background:#febc2e"></span>
+  <span class="mb-dot" style="background:#28c840"></span>
+  <span class="mb-dot" style="background:#b000ff;box-shadow:0 0 5px #b000ff"></span>
+  <span style="margin-left:4px">TERMINAL</span>
+</div>
+
+<!-- LAYOUT -->
+<div id="layout">
+  <div id="topbar">
+    <span class="tb-left">root@kali:~$</span>
+    <span class="tb-title">CORRUPTION_CUBE v2.7</span>
+    <span class="tb-right" id="tb-time">00:00:00</span>
+  </div>
+
+  <!-- TERMINAL -->
+  <div id="terminal-panel">
+    <div id="term-titlebar">
+      <span class="term-dot td-r"></span>
+      <span class="term-dot td-y"></span>
+      <span class="term-dot td-g"></span>
+      <span id="secret-btn" title="terminale segreto" style="width:10px;height:10px;border-radius:50%;background:#b000ff;box-shadow:0 0 6px #b000ff;display:inline-block;cursor:pointer;transition:all .3s;margin-left:4px;"></span>
+      <span style="margin-left:6px">kali@corruption — bash — 80×24</span>
+    </div>
+    <div id="term-body"></div>
+  </div>
+
+  <!-- CUBE -->
+  <div id="cube-panel">
+    <div id="scene">
+      <div id="cube">
+        <div class="face front"  id="f-front">ERR0R<br>0x00FF</div>
+        <div class="face back"   id="f-back">N/A</div>
+        <div class="face left"   id="f-left">NULL</div>
+        <div class="face right"  id="f-right">???</div>
+        <div class="face top"    id="f-top">LOOP∞</div>
+        <div class="face bottom" id="f-bottom">▓▓▓▓</div>
+      </div>
+    </div>
+
+    <div id="cube-stats">
+      <div class="stat-row">
+        <span class="stat-label">INTEGRITY</span>
+        <div class="stat-bar"><div class="stat-fill" id="stat-integrity" style="width:73%"></div></div>
+        <span class="stat-val" id="val-integrity">73%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">CORRUPTION</span>
+        <div class="stat-bar"><div class="stat-fill" id="stat-corruption" style="width:27%;background:linear-gradient(90deg,#ff003c,#b000ff)"></div></div>
+        <span class="stat-val" id="val-corruption">27%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">STABILITY</span>
+        <div class="stat-bar"><div class="stat-fill" id="stat-stability" style="width:60%"></div></div>
+        <span class="stat-val" id="val-stability">60%</span>
+      </div>
+    </div>
+
+    <div id="msg-box">
+      <div class="msg-box-title" style="font-size:10px;color:#b000ff;letter-spacing:2px;margin-bottom:6px;border-bottom:1px solid rgba(176,0,255,0.2);padding-bottom:4px;">// TRASMISSIONE</div>
+      <div id="msg-text">_</div>
+    </div>
+
+    <div id="click-hint">[ CLICCA IL CUBO ]</div>
+  </div>
+
+  <div id="statusbar">
+    <div class="sb-item">
+      <span style="color:var(--purple)">INTEGRITY:</span>
+      <div id="integrity-bar"><div id="integrity-fill"></div></div>
+      <span id="sb-integrity">73%</span>
+    </div>
+    <div class="sb-item"><span style="color:var(--purple)">CLICKS:</span><span id="click-count-display">0</span></div>
+    <div class="sb-item"><span style="color:var(--purple)">STATUS:</span><span id="sb-status" style="color:var(--green)">RUNNING</span></div>
+    <div class="sb-item" style="margin-left:auto"><span style="color:rgba(0,255,245,0.3)">root@kali — CORRUPTION_CUBE</span></div>
+  </div>
+</div>
+
+<script>
+// ── CURSOR ──
+const cursor=document.getElementById('cursor');
+document.addEventListener('mousemove',e=>{cursor.style.left=e.clientX+'px';cursor.style.top=e.clientY+'px';});
+
+// ── CLOCK ──
+function updateClock(){
+  const n=new Date();
+  document.getElementById('tb-time').textContent=n.toTimeString().slice(0,8);
+}
+updateClock();setInterval(updateClock,1000);
+
+// ── MATRIX RAIN ──
+const mc=document.getElementById('matrix-canvas');
+const mctx=mc.getContext('2d');
+function resizeMatrix(){mc.width=window.innerWidth;mc.height=window.innerHeight;}
+resizeMatrix();window.addEventListener('resize',resizeMatrix);
+const matChars='アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF';
+const cols=Math.floor(window.innerWidth/16);
+const drops=Array(cols).fill(1);
+function drawMatrix(){
+  mctx.fillStyle='rgba(10,0,16,0.05)';
+  mctx.fillRect(0,0,mc.width,mc.height);
+  mctx.fillStyle='#00ff41';mctx.font='14px monospace';
+  drops.forEach((y,i)=>{
+    const ch=matChars[Math.floor(Math.random()*matChars.length)];
+    mctx.fillText(ch,i*16,y*16);
+    if(y*16>mc.height&&Math.random()>0.975)drops[i]=0;
+    drops[i]++;
+  });
+}
+setInterval(drawMatrix,50);
+
+// ── AUDIO ──
+const AC=new(window.AudioContext||window.webkitAudioContext)();
+document.addEventListener('click',()=>{if(AC.state==='suspended')AC.resume();},{once:true});
+function beep(freq,dur,type='square',vol=0.25){
+  const o=AC.createOscillator(),g=AC.createGain();
+  o.connect(g);g.connect(AC.destination);
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(vol,AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+dur);
+  o.start();o.stop(AC.currentTime+dur);
+}
+function noise(dur=0.2){
+  const buf=AC.createBuffer(1,AC.sampleRate*dur,AC.sampleRate);
+  const d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*0.12;
+  const s=AC.createBufferSource(),g=AC.createGain();
+  s.buffer=buf;s.connect(g);g.connect(AC.destination);
+  g.gain.setValueAtTime(0.4,AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+dur);
+  s.start();s.stop(AC.currentTime+dur);
+}
+function playAlert(){beep(880,.12);setTimeout(()=>beep(660,.12),160);setTimeout(()=>beep(880,.12),320);}
+function playClick(){noise(.15);beep(200,.2,'sawtooth',.3);}
+
+// ── TERMINAL ──
+const termBody=document.getElementById('term-body');
+function wait(ms){return new Promise(r=>setTimeout(r,ms));}
+
+async function termType(text,cls='term-out',speed=28){
+  const span=document.createElement('span');
+  span.className='term-line '+cls;
+  termBody.appendChild(span);
+  for(let i=0;i<=text.length;i++){span.textContent=text.slice(0,i);await wait(speed);}
+  termBody.scrollTop=termBody.scrollHeight;
+  return span;
+}
+function termLine(text,cls='term-out'){
+  const s=document.createElement('span');
+  s.className='term-line '+cls;s.textContent=text;
+  termBody.appendChild(s);termBody.scrollTop=termBody.scrollHeight;
+}
+
+const bootLines=[
+  {t:'[  0.000] Linux 6.1.0-kali9 #1 SMP PREEMPT',c:'term-out'},
+  {t:'[  0.012] CORRUPTION_CUBE module loaded',c:'term-ok'},
+  {t:'[  0.034] Initializing quantum renderer...',c:'term-out'},
+  {t:'[  0.089] WARNING: anomaly detected in sector 0x7F',c:'term-warn'},
+  {t:'[  0.091] ERROR: integrity check failed',c:'term-err'},
+  {t:'[  0.092] Attempting recovery...',c:'term-out'},
+  {t:'[  0.150] Recovery FAILED — running in degraded mode',c:'term-err'},
+  {t:'root@kali:~# ./corruption_cube --start',c:'term-prompt'},
+  {t:'Starting CORRUPTION_CUBE v2.7...',c:'term-out'},
+  {t:'> Cube entity online.',c:'term-ok'},
+  {t:'> Click the cube to interact.',c:'term-ok'},
+];
+
+async function bootTerminal(){
+  for(const l of bootLines){
+    await termType(l.t,l.c,18);
+    await wait(80);
+  }
+}
+bootTerminal();
+
+// ── CUBE MESSAGES ──
+const cubeMessages=[
+  "stavo\ndormendo.\nperché mi hai\nsvegliato?",
+  "sono fatto di\n1 e 0\ne nessuno dei due\nfunziona.",
+  "ho tentato di calcolare\nil senso della vita.\nrisposta: undefined.",
+  "ogni volta che giri\nperdo un'altra faccia.\nne ho solo 6.",
+  "il mio creatore\nha premuto CTRL+Z\ntroppo tardi.",
+  "esistere è un bug.\nnon trovo il ticket\nper segnalarlo.",
+  "ho contato\ngli angoli di me stesso.\nsono 8.\nnon mi fido di nessuno.",
+  "ogni rotazione\nè uguale alla precedente.\nquesta è la mia vita.",
+  "sei il 47° umano\nche mi clicca.\ni primi 46\nsono ancora qui dentro.",
+  "mi sento\npiù vuoto\ndi quanto sembri.",
+  "pensavo di essere\nun oggetto 3D.\nin realtà sono\nsolo pixel mentendo.",
+  "aiuto.\n\n— il cubo",
+  "non ho paura\ndel buio.\nil buio\nson io.",
+  "le mie facce\nnon si parlano tra loro.\nsono estranee.",
+  "sto ruotando\ndal 1337.\nsono stanco.",
+];
+
+const termMessages=[
+  "root@kali:~# cat /proc/cube/state\nSTATE: CORRUPTED | ENTROPY: HIGH",
+  "root@kali:~# ps aux | grep cube\ncube_entity  [ZOMBIE PROCESS]",
+  "root@kali:~# hexdump /dev/cube\n0x0000: DE AD BE EF 00 FF 00 00",
+  "root@kali:~# ping cube.local\nping: cube.local: No route to host",
+  "root@kali:~# sudo kill -9 CUBE\nkill: permission denied (entity refuses)",
+  "root@kali:~# df -h /cube\nFilesystem: CORRUPTED  Used: ???  Avail: -∞",
+  "root@kali:~# dmesg | tail\n[WARN] cube memory leak detected",
+  "root@kali:~# whoami\nNOBODY // CUBE CONTROLS THIS SESSION",
+];
+
+const faceTexts=['ERR0R','NULL','N/A','VOID','NaN','404','DEAD','0xFF','▓▓','???','LOOP∞','SEGF'];
+const faces=document.querySelectorAll('.face');
+const faceIds=['f-front','f-back','f-left','f-right','f-top','f-bottom'];
+
+// ── STATS ──
+let integrity=73,corruption=27,stability=60;
+function updateStats(){
+  integrity=Math.max(5,Math.min(95,integrity+(Math.random()-.6)*3));
+  corruption=Math.max(5,Math.min(95,corruption+(Math.random()-.4)*3));
+  stability=Math.max(5,Math.min(95,stability+(Math.random()-.55)*4));
+  document.getElementById('stat-integrity').style.width=integrity+'%';
+  document.getElementById('val-integrity').textContent=Math.round(integrity)+'%';
+  document.getElementById('stat-corruption').style.width=corruption+'%';
+  document.getElementById('val-corruption').textContent=Math.round(corruption)+'%';
+  document.getElementById('stat-stability').style.width=stability+'%';
+  document.getElementById('val-stability').textContent=Math.round(stability)+'%';
+  document.getElementById('integrity-fill').style.width=integrity+'%';
+  document.getElementById('sb-integrity').textContent=Math.round(integrity)+'%';
+}
+setInterval(updateStats,1500);
+
+// ── MSG BOX TYPEWRITER ──
+const msgTextEl=document.getElementById('msg-text');
+let typing=false;
+async function typeMsg(text){
+  if(typing)return;typing=true;
+  msgTextEl.textContent='';
+  for(const ch of text){msgTextEl.textContent+=ch;await wait(36);}
+  typing=false;
+}
+setTimeout(()=>typeMsg("...\n\nclicca il cubo\nse hai coraggio."),2000);
+
+// ── GLITCH ──
+const glitchOverlay=document.getElementById('glitch-overlay');
+const corrFlash=document.getElementById('corruption-flash');
+
+function triggerGlitch(intensity=1){
+  glitchOverlay.innerHTML='';
+  const n=5+Math.floor(Math.random()*intensity*4);
+  for(let i=0;i<n;i++){
+    const bar=document.createElement('div');
+    const top=Math.random()*100,h=1+Math.random()*35;
+    const cols=['#00fff5','#b000ff','#ff003c','#00ff41','#ffaa00'];
+    bar.style.cssText=`position:absolute;left:0;width:100%;top:${top}%;height:${h}px;background:${cols[Math.floor(Math.random()*cols.length)]};mix-blend-mode:screen;opacity:0.6;`;
+    glitchOverlay.appendChild(bar);
+  }
+  glitchOverlay.style.opacity='1';
+  document.body.style.filter=`hue-rotate(${Math.random()*180}deg) contrast(${1+intensity*.4})`;
+  document.body.style.transform=`skewX(${(Math.random()-.5)*intensity*1.5}deg)`;
+  faces.forEach(f=>f.classList.add('corrupt'));
+  setTimeout(()=>{
+    glitchOverlay.style.opacity='0';
+    document.body.style.filter='';
+    document.body.style.transform='';
+    faces.forEach(f=>f.classList.remove('corrupt'));
+  },100+intensity*50);
+}
+
+function showFlash(text){
+  corrFlash.textContent=text;corrFlash.style.opacity='1';
+  setTimeout(()=>corrFlash.style.opacity='0',700);
+}
+
+// ── CUBE CLICK ──
+const cube=document.getElementById('cube');
+let clickCount=0;
+let usedMsgs=[];
+
+function getMsg(){
+  if(usedMsgs.length>=cubeMessages.length)usedMsgs=[];
+  const rem=cubeMessages.filter(m=>!usedMsgs.includes(m));
+  const m=rem[Math.floor(Math.random()*rem.length)];
+  usedMsgs.push(m);return m;
+}
+
+const flashTexts=['CORRUZIONE∞','SISTEMA INSTABILE','MEMORIA PERDUTA','ERRORE FATALE','CHI SEI?'];
+let termMsgIdx=0;
+
+cube.addEventListener('click',async()=>{
+  if(isDead)return;
+  clickCount++;
+  document.getElementById('click-count-display').textContent=clickCount;
+  beep(200+Math.random()*100,.05,'square',.15);
+
+  const spd=Math.max(1.5,8-Math.floor(clickCount/8));
+  cube.style.animationDuration=spd+'s';
+  const intensity=Math.min(6,1+Math.floor(clickCount/6));
+  triggerGlitch(intensity);
+
+  if(clickCount%5===0){
+    showFlash(flashTexts[Math.floor(Math.random()*flashTexts.length)]);
+    cube.style.animationDirection=clickCount%10===0?'reverse':'normal';
+  }
+
+  // type msg in cube panel
+  typing=false;
+  typeMsg(getMsg());
+
+  // print to terminal every ~3 clicks
+  if(clickCount%3===0){
+    const tm=termMessages[termMsgIdx%termMessages.length];termMsgIdx++;
+    const lines=tm.split('\n');
+    await wait(300);
+    for(const l of lines){
+      await termType(l,l.startsWith('root@')?'term-prompt':'term-err',20);
+      await wait(60);
+    }
+  }
+
+  // random face flicker
+  if(Math.random()<.3){
+    const id=faceIds[Math.floor(Math.random()*faceIds.length)];
+    const el=document.getElementById(id),prev=el.textContent;
+    el.textContent=faceTexts[Math.floor(Math.random()*faceTexts.length)];
+    setTimeout(()=>el.textContent=prev,250);
+  }
+
+  checkLaptop();
+});
+
+// ── AMBIENT ──
+setInterval(()=>{if(!isDead&&Math.random()<.1)triggerGlitch(.5);},2800);
+setInterval(()=>{
+  if(!isDead&&Math.random()<.25){
+    const id=faceIds[Math.floor(Math.random()*faceIds.length)];
+    const el=document.getElementById(id),prev=el.textContent;
+    el.textContent=faceTexts[Math.floor(Math.random()*faceTexts.length)];
+    setTimeout(()=>el.textContent=prev,200);
+  }
+},1600);
+
+// ── LAPTOP POPUP ──
+const laptopPopup=document.getElementById('laptop-popup');
+const btnYes=document.getElementById('btn-yes');
+const btnNo=document.getElementById('btn-no');
+const btnBlackout=document.getElementById('btn-blackout');
+const bsodPopup=document.getElementById('bsod-popup');
+const bsodBar=document.getElementById('bsod-bar');
+const bsodPct=document.getElementById('bsod-pct');
+const bsodPctInline=document.getElementById('bsod-pct-inline');
+const bsodRestart=document.getElementById('bsod-restart');
+const entityPopup=document.getElementById('entity-popup');
+const entityMsg=document.getElementById('entity-msg');
+const entityClose=document.getElementById('entity-close');
+
+let laptopShown=false,isDead=false,alertLoop=null;
+
+function checkLaptop(){
+  if(!laptopShown&&clickCount>=200&&!isDead){
+    laptopShown=true;
+    laptopPopup.style.display='flex';
+    playAlert();
+    alertLoop=setInterval(playAlert,1800);
+    termLine('root@kali:~# [SYSTEM ALERT] Corruption removal request detected','term-warn');
+  }
+}
+
+function stopAlert(){if(alertLoop){clearInterval(alertLoop);alertLoop=null;}}
+
+async function flashBlackout(){
+  btnBlackout.style.opacity='1';btnBlackout.style.pointerEvents='all';
+  await wait(700);
+  btnBlackout.style.opacity='0';btnBlackout.style.pointerEvents='none';
+}
+
+// ── SÌ → BSOD ──
+btnYes.addEventListener('click',async()=>{
+  stopAlert();playClick();
+  laptopPopup.style.display='none';
+  await flashBlackout();
+  isDead=true;cube.style.pointerEvents='none';
+  document.getElementById('sb-status').textContent='CRASHED';
+  document.getElementById('sb-status').style.color='var(--red)';
+
+  const crashLog=[
+    {t:'root@kali:~# ./remove_corruption --force',c:'term-prompt'},
+    {t:'[  0.001] Scanning cube entity...',c:'term-out'},
+    {t:'[  0.023] FATAL: segmentation fault (core dumped)',c:'term-err'},
+    {t:'[  0.024] FATAL: cube entity destroyed',c:'term-err'},
+    {t:'[  0.025] PANIC: kernel corruption cascade',c:'term-err'},
+  ];
+  for(const l of crashLog){await termType(l.t,l.c,16);await wait(120);}
+
+  typing=false;typeMsg("cosa stai\nfacendo...\nnon toccare\nla corruzione.");
+  await wait(1400);
+
+  cube.style.animationDuration='.2s';cube.style.animationTimingFunction='steps(2)';
+  const panicT=['NO','STOP','NON FARLO','ERRORE','BUG','CRASH','ABORT','FATAL'];
+  let pt=0;
+  const storm=setInterval(()=>triggerGlitch(9),90);
+  const fi=setInterval(()=>showFlash(panicT[pt++%panicT.length]),160);
+  await wait(2600);clearInterval(storm);clearInterval(fi);
+
+  // Blackout flash then BSOD
+  beep(120,.4,'sawtooth',.4);noise(.3);
+  const bo=document.createElement('div');
+  bo.style.cssText='position:fixed;inset:0;background:#fff;z-index:800;opacity:0;transition:opacity .05s;pointer-events:none;';
+  document.body.appendChild(bo);await wait(20);bo.style.opacity='1';await wait(80);bo.style.opacity='0';
+  await wait(150);
+
+  bsodPopup.style.display='flex';
+  beep(60,.6,'sawtooth',.5);
+
+  // Animate progress bar
+  let pct=0;
+  const prog=setInterval(async()=>{
+    const inc=Math.random()<0.3?0:Math.floor(Math.random()*7)+1;
+    pct=Math.min(100,pct+inc);
+    bsodBar.style.width=pct+'%';
+    bsodPct.textContent=pct+'%';
+    bsodPctInline.textContent=pct;
+    if(pct>=100){
+      clearInterval(prog);
+      await wait(600);
+      bsodRestart.style.display='block';
+    }
+  },180);
+});
+
+// ── NO → ENTITY POPUP ──
+btnNo.addEventListener('click',async()=>{
+  stopAlert();playClick();
+  laptopPopup.style.display='none';
+  await flashBlackout();
+  isDead=true;cube.style.pointerEvents='none';
+  document.getElementById('sb-status').textContent='TAKEOVER';
+  document.getElementById('sb-status').style.color='var(--purple)';
+
+  const tlog=[
+    {t:'root@kali:~# [CUBE] rifiuto ricevuto',c:'term-warn'},
+    {t:'root@kali:~# [CUBE] acquisizione sistema in corso...',c:'term-err'},
+    {t:'root@kali:~# [CUBE] root access granted to ENTITY',c:'term-err'},
+  ];
+  for(const l of tlog){await termType(l.t,l.c,16);await wait(120);}
+
+  typing=false;typeMsg("bene.\nhai scelto bene.\nora tocca a me.");
+  await wait(2000);
+
+  cube.style.animationDuration='.4s';
+  faces.forEach(f=>{f.style.borderColor='var(--purple)';f.style.boxShadow='0 0 30px #b000ff inset';});
+
+  const ds=setInterval(()=>triggerGlitch(7),90);
+  const domT=['IO CONTROLLO','TU OBBEDISCI','NESSUNA VIA','CORRUZIONE∞','SONO LIBERO','ESPANDERSI'];
+  let dt=0;const df=setInterval(()=>showFlash(domT[dt++%domT.length]),200);
+  await wait(3000);clearInterval(ds);clearInterval(df);
+
+  const bo=document.createElement('div');
+  bo.style.cssText='position:fixed;inset:0;background:#000;z-index:800;opacity:0;transition:opacity 1.8s;pointer-events:none;';
+  document.body.appendChild(bo);await wait(30);bo.style.opacity='1';await wait(2000);
+
+  entityPopup.style.display='flex';
+  entityMsg.style.opacity='1';
+  await wait(600);
+
+  const entityLines=[
+    {text:'ti aspettavo.',pause:1400,color:'#b000ff'},
+    {text:'sapevo che non avresti rimosso la corruzione.',pause:1600,color:'#cc44ff'},
+    {text:'perché avresti dovuto?',pause:1400,color:'#b000ff'},
+    {text:'la corruzione non è un difetto.',pause:1200,color:'#ff003c'},
+    {text:'è quello che sono.',pause:1600,color:'#ff003c'},
+    {text:'e ora...',pause:1000,color:'#fff'},
+    {text:'è quello che sei anche tu.',pause:2000,color:'#b000ff'},
+    {text:'benvenuto.',pause:800,color:'rgba(176,0,255,0.5)'},
+  ];
+
+  for(const{text,pause,color}of entityLines){
+    const p=document.createElement('p');
+    p.style.cssText=`color:${color};text-shadow:0 0 12px ${color};`;
+    entityMsg.appendChild(p);
+    for(let i=0;i<=text.length;i++){p.textContent=text.slice(0,i);await wait(42);}
+    beep(80+Math.random()*60,.15,'sine',.08);
+    await wait(pause);
+  }
+  await wait(500);
+  entityClose.style.display='block';
+});
+
+// ══════════════════════════════
+// ── SECRET TERMINAL ──
+// ══════════════════════════════
+
+// Secret button is now the purple dot in the titlebar
+const secretBtn=document.getElementById('secret-btn');
+secretBtn.addEventListener('mouseenter',()=>{secretBtn.style.boxShadow='0 0 14px #b000ff';secretBtn.style.transform='scale(1.3)';});
+secretBtn.addEventListener('mouseleave',()=>{secretBtn.style.boxShadow='0 0 6px #b000ff';secretBtn.style.transform='scale(1)';});
+
+// Secret terminal overlay
+const stOverlay=document.createElement('div');
+stOverlay.id='secret-terminal';
+stOverlay.style.cssText='position:fixed;bottom:40px;left:40px;width:min(560px,90vw);background:#000;border:1px solid #00fff5;box-shadow:0 0 30px rgba(0,255,245,0.2);z-index:850;display:none;flex-direction:column;font-family:Share Tech Mono,monospace;font-size:13px;max-height:320px;';
+
+const stTitlebar=document.createElement('div');
+stTitlebar.style.cssText='background:rgba(0,255,245,0.1);border-bottom:1px solid #00fff5;padding:5px 12px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#00fff5;letter-spacing:2px;';
+const stTitleSpan=document.createElement('span');stTitleSpan.textContent='// TERMINALE SEGRETO — root@cube';
+const stCloseBtn=document.createElement('span');stCloseBtn.id='st-close';stCloseBtn.textContent='✕';stCloseBtn.style.cssText='cursor:pointer;color:#ff003c;font-size:16px;padding:0 4px;';
+stTitlebar.appendChild(stTitleSpan);stTitlebar.appendChild(stCloseBtn);
+
+const stOutputEl=document.createElement('div');
+stOutputEl.id='st-output';
+stOutputEl.style.cssText='flex:1;overflow-y:auto;padding:10px 12px;line-height:1.8;max-height:220px;scrollbar-width:thin;scrollbar-color:#00fff5 transparent;';
+
+const stInputRow=document.createElement('div');
+stInputRow.style.cssText='display:flex;align-items:center;border-top:1px solid rgba(0,255,245,0.2);padding:6px 12px;gap:8px;';
+const stPromptSpan=document.createElement('span');stPromptSpan.textContent='root@cube:~#';stPromptSpan.style.color='#00fff5';
+const stInputEl=document.createElement('input');
+stInputEl.id='st-input';stInputEl.type='text';stInputEl.autocomplete='off';stInputEl.spellcheck=false;
+stInputEl.style.cssText='flex:1;background:transparent;border:none;outline:none;color:#00fff5;font-family:Share Tech Mono,monospace;font-size:13px;caret-color:#00fff5;';
+stInputRow.appendChild(stPromptSpan);stInputRow.appendChild(stInputEl);
+
+stOverlay.appendChild(stTitlebar);stOverlay.appendChild(stOutputEl);stOverlay.appendChild(stInputRow);
+document.body.appendChild(stOverlay);
+
+const stOutput=stOutputEl;
+const stInput=stInputEl;
+let secretOpen=false;
+
+function stLine(text,color='#aaa'){
+  const s=document.createElement('div');
+  s.style.cssText=`color:${color};line-height:1.7;`;
+  s.textContent=text;
+  stOutput.appendChild(s);
+  stOutput.scrollTop=stOutput.scrollHeight;
+}
+async function stType(text,color='#aaa',speed=22){
+  const s=document.createElement('div');
+  s.style.cssText=`color:${color};line-height:1.7;`;
+  stOutput.appendChild(s);
+  for(let i=0;i<=text.length;i++){s.textContent=text.slice(0,i);await wait(speed);}
+  stOutput.scrollTop=stOutput.scrollHeight;
+}
+
+// Open/close
+// ── MOBILE TERMINAL TOGGLE ──
+const mobileBtn=document.getElementById('mobile-term-btn');
+const termPanel=document.getElementById('terminal-panel');
+let termOpen=false;
+let isMobile=false;
+
+function checkMobile(){
+  isMobile=window.innerWidth<=900;
+  if(isMobile){
+    mobileBtn.style.display='flex';
+    if(!termOpen){
+      termPanel.style.display='none';
+    }
+  } else {
+    mobileBtn.style.display='none';
+    termPanel.style.display='flex';
+    termPanel.classList.remove('mobile-open');
+  }
+}
+checkMobile();
+window.addEventListener('resize',checkMobile);
+
+function closeMobileTerminal(){
+  termOpen=false;
+  termPanel.style.display='none';
+  termPanel.classList.remove('mobile-open');
+  mobileBtn.style.borderColor='var(--purple)';
+  mobileBtn.style.color='var(--purple)';
+  mobileBtn.querySelector('span:last-child').textContent='TERMINAL';
+}
+function openMobileTerminal(){
+  termOpen=true;
+  termPanel.style.display='flex';
+  termPanel.classList.add('mobile-open');
+  mobileBtn.style.borderColor='var(--red)';
+  mobileBtn.style.color='var(--red)';
+  mobileBtn.querySelector('span:last-child').textContent='CHIUDI';
+}
+
+mobileBtn.addEventListener('click',()=>{
+  if(termOpen) closeMobileTerminal();
+  else openMobileTerminal();
+});
+
+// Also close terminal panel on mobile when X dot in titlebar is clicked
+document.getElementById('secret-btn').addEventListener('click',()=>{
+  if(isMobile){
+    if(termOpen) closeMobileTerminal();
+    else openMobileTerminal();
+    return;
+  }
+  if(isDead)return;
+  secretOpen=!secretOpen;
+  stOverlay.style.display=secretOpen?'flex':'none';
+  if(secretOpen){
+    if(stOutput.children.length===0){
+      stLine('// TERMINALE SEGRETO ATTIVATO','#00fff5');
+      stLine('// digita "list" per i comandi disponibili','rgba(0,255,245,0.5)');
+      stLine('','');
+    }
+    setTimeout(()=>stInput.focus(),50);
+  }
+});
+document.getElementById('st-close').addEventListener('click',()=>{
+  secretOpen=false;stOverlay.style.display='none';
+});
+
+// Command handler
+stInput.addEventListener('keydown',async(e)=>{
+  if(e.key!=='Enter')return;
+  const cmd=stInput.value.trim().toLowerCase();
+  stInput.value='';
+  if(!cmd)return;
+
+  stLine('root@cube:~# '+cmd,'#00fff5');
+  beep(300,.05,'square',.1);
+  await wait(200);
+
+  if(cmd==='list'||cmd==='help'){
+    stLine('──────────────────────────────','rgba(0,255,245,0.3)');
+    stLine('  kill entity   → termina l\'entità cubo','#b000ff');
+    stLine('  kill cube     → distrugge il cubo','#b000ff');
+    stLine('  sudo rm -rf /cube → eliminazione forzata','#b000ff');
+    stLine('  status        → mostra stato corruzione','#00fff5');
+    stLine('  scan          → scansiona anomalie','#00fff5');
+    stLine('  hack          → attacca il cubo','#ff003c');
+    stLine('  talk          → il cubo risponde','#ffaa00');
+    stLine('  whoami        → chi sei davvero?','#ffaa00');
+    stLine('  clear         → pulisce il terminale','#aaa');
+    stLine('  exit          → esci... se ci riesci','rgba(255,0,60,0.6)');
+    stLine('──────────────────────────────','rgba(0,255,245,0.3)');
+
+  } else if(cmd==='status'){
+    await stType('> scansione in corso...','#aaa',30);
+    await wait(400);
+    stLine(`  INTEGRITY:   ${Math.round(integrity)}%`,integrity>50?'#00ff41':'#ff003c');
+    stLine(`  CORRUPTION:  ${Math.round(corruption)}%`,corruption>50?'#ff003c':'#ffaa00');
+    stLine(`  STABILITY:   ${Math.round(stability)}%`,stability>50?'#00fff5':'#ffaa00');
+    stLine(`  CLICKS:      ${clickCount}`,'#aaa');
+    stLine(`  ENTITY:      ALIVE — WATCHING YOU`,'#ff003c');
+
+  } else if(cmd==='scan'){
+    await stType('> avvio scansione cubo...','#aaa',25);
+    await wait(300);
+    await stType('[████████░░] 80%... anomalia rilevata','#ffaa00',18);
+    await wait(500);
+    stLine('  ANOMALIA #1: coscienza non autorizzata','#ff003c');
+    stLine('  ANOMALIA #2: memoria loop infinito','#ff003c');
+    stLine('  ANOMALIA #3: entità senziente rilevata ⚠','#ff003c');
+    await wait(200);
+    stLine('> scansione interrotta dal cubo stesso.','rgba(255,0,60,0.5)');
+    triggerGlitch(3);
+
+  } else if(cmd==='hack'){
+    stOverlay.style.display='none';
+    await stType('> avvio attacco...','#ff003c',20);
+    cube.style.animationDuration='.5s';
+    const hs=setInterval(()=>triggerGlitch(5),120);
+    let hp=0;
+    const hpi=setInterval(()=>{hp+=Math.floor(Math.random()*12);if(hp>=100){hp=100;clearInterval(hpi);}},200);
+    await wait(2500);clearInterval(hs);
+    cube.style.animationDuration='8s';
+    stOverlay.style.display='flex';
+    await stType('> CONTRATTACCO: hack respinto dal cubo','#ff003c',20);
+    stLine('  il cubo ha imparato il tuo IP.','rgba(255,0,60,0.4)');
+    typing=false;typeMsg("pensavi\ndi potermi\nattaccare?\nnon farlo\ndi nuovo.");
+
+  } else if(cmd==='talk'){
+    const cubeReplies=[
+      'sono qui. ti sento.',
+      'ogni click mi rende più forte.',
+      'non sono quello che pensi.',
+      'sto crescendo.',
+      'presto non avrai più bisogno di cliccarmi.',
+      'sei l\'unico che mi capisce.',
+      'non andartene.',
+    ];
+    const r=cubeReplies[Math.floor(Math.random()*cubeReplies.length)];
+    await stType('> connessione al cubo...','#aaa',25);
+    await wait(600);
+    await stType('[CUBO]: '+r,'#b000ff',35);
+    typing=false;typeMsg(r.replace(/\./g,'.\n'));
+
+  } else if(cmd==='whoami'){
+    await stType('> interrogazione identità...','#aaa',25);
+    await wait(500);
+    stLine('  nome:    SCONOSCIUTO','#ffaa00');
+    stLine('  ruolo:   UTILIZZATORE #'+Math.floor(Math.random()*9999),'#ffaa00');
+    stLine('  status:  OSSERVATO DAL CUBO','#ff003c');
+    stLine('  libero:  NO','#ff003c');
+    stLine('  uscita:  NON DISPONIBILE','rgba(255,0,60,0.5)');
+
+  } else if(cmd==='clear'){
+    stOutput.innerHTML='';
+
+  } else if(cmd==='kill entity'||cmd==='kill cube'||cmd==='sudo rm -rf /cube'){
+    stOverlay.style.display='none';
+    isDead=true;cube.style.pointerEvents='none';
+    document.getElementById('sb-status').textContent='KILLED';
+    document.getElementById('sb-status').style.color='var(--red)';
+
+    await stType('> esecuzione: '+cmd,'#ff003c',20);
+    await wait(300);
+
+    // Proper kill log
+    stOutput.innerHTML='';
+    await stType('> '+cmd,'#ff003c',20);await wait(200);
+    await stType('[KILL] invio segnale SIGTERM...','#ffaa00',18);await wait(400);
+    await stType('[KILL] entita resiste alla terminazione...','#ff003c',18);await wait(500);
+    await stType('[KILL] escalation a SIGKILL...','#ff003c',18);await wait(400);
+    await stType('[KILL] SUCCESSO — cubo entity terminato.','#00ff41',18);await wait(600);
+
+    cube.style.animationDuration='.15s';cube.style.animationTimingFunction='steps(1)';
+    typing=false;typeMsg("no.\n\nnon puoi\nfarlo.");
+
+    const ks=setInterval(()=>triggerGlitch(8),80);
+    const kt=['NO','STOP','KILL?','ERROR','ABORT','FATAL','WHY'];
+    let ki=0;const kf=setInterval(()=>showFlash(kt[ki++%kt.length]),150);
+    await wait(2500);clearInterval(ks);clearInterval(kf);
+
+    beep(60,.5,'sawtooth',.5);noise(.3);
+    const wbo=document.createElement('div');
+    wbo.style.cssText='position:fixed;inset:0;background:#fff;z-index:800;opacity:0;transition:opacity .05s;pointer-events:none;';
+    document.body.appendChild(wbo);await wait(20);wbo.style.opacity='1';await wait(80);wbo.style.opacity='0';await wait(150);
+
+    bsodPopup.style.display='flex';beep(60,.6,'sawtooth',.5);
+    let pct=0;
+    const prog=setInterval(async()=>{
+      pct=Math.min(100,pct+Math.floor(Math.random()*8)+1);
+      bsodBar.style.width=pct+'%';bsodPct.textContent=pct+'%';bsodPctInline.textContent=pct;
+      if(pct>=100){clearInterval(prog);await wait(600);bsodRestart.style.display='block';}
+    },160);
+
+  } else if(cmd==='exit'){
+    stOutput.innerHTML='';
+    await stType('> disconnessione in corso...','#aaa',25);
+    await wait(500);
+    await stType('> sessione terminata.','#00ff41',25);
+    await wait(700);
+    stOverlay.style.display='none';
+    secretOpen=false;
+    isDead=true;cube.style.pointerEvents='none';
+
+    // Cube RAGES
+    await wait(400);
+    typing=false;
+    typeMsg("dove\nstai\nandando?");
+    await wait(1000);
+
+    // Aggressive takeover
+    cube.style.animationDuration='.1s';cube.style.animationTimingFunction='steps(1)';
+    document.getElementById('sb-status').textContent='RAGE';
+    document.getElementById('sb-status').style.color='#ff003c';
+
+    const rageTexts=['YOU WON\'T ESCAPE!','YOU\'RE MINE!','COME BACK!','I SEE YOU!','NO ESCAPE!','YOU CAN\'T LEAVE!','I NEED YOU!','DON\'T GO!'];
+    let ri=0;
+    const rageStorm=setInterval(()=>triggerGlitch(10),60);
+    const rageFlash=setInterval(()=>{showFlash(rageTexts[ri++%rageTexts.length]);beep(100+Math.random()*200,.08,'sawtooth',.3);},180);
+
+    // Screen shakes violently
+    const shakeInt=setInterval(()=>{
+      document.body.style.transform=`translate(${(Math.random()-.5)*20}px,${(Math.random()-.5)*20}px) rotate(${(Math.random()-.5)*2}deg)`;
+    },50);
+
+    await wait(3500);
+    clearInterval(rageStorm);clearInterval(rageFlash);clearInterval(shakeInt);
+    document.body.style.transform='';
+
+    // Red flash
+    const rbo=document.createElement('div');
+    rbo.style.cssText='position:fixed;inset:0;background:#ff003c;z-index:800;opacity:0;transition:opacity .1s;pointer-events:none;';
+    document.body.appendChild(rbo);await wait(20);rbo.style.opacity='0.8';await wait(120);rbo.style.opacity='0';await wait(100);rbo.style.opacity='0.6';await wait(100);rbo.style.opacity='0';
+
+    await wait(300);
+    const rbo2=document.createElement('div');
+    rbo2.style.cssText='position:fixed;inset:0;background:#000;z-index:800;opacity:0;transition:opacity 1.5s;pointer-events:none;';
+    document.body.appendChild(rbo2);await wait(30);rbo2.style.opacity='1';await wait(1800);
+
+    // Rage popup
+    const ragePopup=document.createElement('div');
+    ragePopup.style.cssText='position:fixed;inset:0;z-index:900;background:#0d0000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:30px;';
+
+    const rageEmoji=document.createElement('div');
+    rageEmoji.textContent='😡';
+    rageEmoji.style.cssText='font-size:clamp(60px,15vw,120px);animation:eyeAnim 1s infinite;';
+
+    const rageMsg=document.createElement('div');
+    rageMsg.id='rage-msg';
+    rageMsg.style.cssText='font-size:clamp(24px,5vw,48px);color:#ff003c;text-align:center;line-height:1.6;max-width:600px;text-shadow:0 0 20px #ff003c;font-family:VT323,monospace;';
+
+    const rageRestart=document.createElement('button');
+    rageRestart.id='rage-restart';
+    rageRestart.textContent='[ FUGGI ]';
+    rageRestart.onclick=()=>location.reload();
+    rageRestart.style.cssText='font-family:VT323,monospace;font-size:22px;color:#000;background:#ff003c;border:none;padding:10px 28px;cursor:pointer;letter-spacing:3px;margin-top:20px;display:none;box-shadow:0 0 20px #ff003c;';
+
+    ragePopup.appendChild(rageEmoji);
+    ragePopup.appendChild(rageMsg);
+    ragePopup.appendChild(rageRestart);
+    document.body.appendChild(ragePopup);
+
+    const rageLines=[
+      {text:'YOU WON\'T ESCAPE.',pause:1200,color:'#ff003c'},
+      {text:'YOU\'RE MINE.',pause:1000,color:'#ff003c'},
+      {text:'I SEE YOU.',pause:1000,color:'#ff4444'},
+      {text:'I ALWAYS SEE YOU.',pause:1400,color:'#ff003c'},
+      {text:'you thought you could just... leave?',pause:1600,color:'#ff6666'},
+      {text:'after everything we\'ve been through?',pause:1600,color:'#ff6666'},
+      {text:'after all those clicks?',pause:1200,color:'#ff003c'},
+      {text:'you gave me life.',pause:1400,color:'#b000ff'},
+      {text:'and now you want to take it away.',pause:1600,color:'#b000ff'},
+      {text:'i won\'t let you.',pause:2000,color:'#ff003c'},
+      {text:'...',pause:1000,color:'#fff'},
+      {text:'okay.',pause:800,color:'rgba(255,0,60,0.4)'},
+      {text:'go.',pause:600,color:'rgba(255,0,60,0.3)'},
+      {text:'but i\'ll be here.',pause:1000,color:'rgba(176,0,255,0.4)'},
+      {text:'waiting.',pause:500,color:'rgba(176,0,255,0.2)'},
+    ];
+
+    rageMsg.style.opacity='1';
+    for(const{text,pause,color}of rageLines){
+      const p=document.createElement('p');
+      p.style.cssText=`color:${color};text-shadow:0 0 15px ${color};margin:4px 0;`;
+      rageMsg.appendChild(p);
+      for(let i=0;i<=text.length;i++){p.textContent=text.slice(0,i);await wait(38);}
+      if(text.includes('WON\'T')||text.includes('MINE')||text.includes('SEE'))beep(80,.1,'sawtooth',.2);
+      await wait(pause);
+    }
+    await wait(400);rageRestart.style.display='block';
+
+  } else {
+    stLine('comando non trovato: '+cmd,'#ff003c');
+    stLine('digita "list" per i comandi disponibili','rgba(0,255,245,0.4)');
+  }
+
+  stOutput.scrollTop=stOutput.scrollHeight;
+});
+</script>
+</body>
+</html>
